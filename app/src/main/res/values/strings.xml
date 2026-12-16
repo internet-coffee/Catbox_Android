@@ -2,12 +2,12 @@
     <string name="app_name">Catbox</string>
 
     <string name="title_catbox_uploader">Catbox Uploader</string>
-    <string name="btn_send">SEND</string>
+    <string name="btn_upload">Upload</string>
     <string name="service_catbox">Catbox</string>
     <string name="service_litterbox">Litterbox</string>
     <string name="label_settings">Settings</string>
 
-    <string name="state_uploading">Uploading File</string>
+    <string name="state_uploading">Uploading Files</string>
     <string name="state_success">File Uploaded Successfully</string>
     <string name="state_failed">Upload Failed</string>
     <string name="error_unknown">An unknown error occurred</string>
@@ -30,7 +30,6 @@
     <string name="action_open">Open</string>
     <string name="action_done">Done</string>
     <string name="toast_copied">Copied</string>
-    <string name="btn_try_again">Try Again</string>
 
     <string name="action_cancel">Cancel</string>
     <string name="notification_channel_progress">Upload progress</string>
@@ -38,15 +37,16 @@
     <string name="notification_uploading_percent">Uploading · %1$d%%</string>
     <string name="notification_processing">Processing…</string>
 
-    <string name="dialog_qr_title">Scan QR Code</string>
+    <string name="dialog_qr_title">QR Code</string>
     <string name="content_description_qr">QR Code</string>
 
     <string name="settings_title">Settings</string>
     <string name="settings_section_account">Account</string>
     <string name="settings_user_hash_label">User Hash (Optional)</string>
-    <string name="settings_user_hash_hint">Enter your user hash to upload files to your Catbox account. Leave empty for anonymous uploads.</string>
+    <string name="settings_user_hash_hint">Enter your user hash to upload files to your Catbox account.</string>
     <string name="content_description_back">Back</string>
-    <string name="content_description_toggle_visibility">Toggle password visibility</string>
+    <string name="content_description_show_user_hash">Show user hash</string>
+    <string name="content_description_hide_user_hash">Hide user hash</string>
 
     <string name="notification_channel_name">Uploads</string>
     <string name="notification_progress">%1$d%%</string>
@@ -54,4 +54,34 @@
     <string name="action_close">Close</string>
     <string name="error_open_link">Unable to open the link</string>
     <string name="upload_progress_percent">%1$d%%</string>
+
+    <string name="label_history">History</string>
+    <string name="history_title">History</string>
+    <string name="history_empty">History is empty</string>
+    <string name="history_more_options">More options</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_share">Share</string>
+
+    <string name="history_clear_all">Clear all</string>
+    <string name="history_clear_all_title">Clear all history?</string>
+    <string name="history_clear_all_message">All upload history will be removed from this device. Files already uploaded are not deleted.</string>
+
+    <string name="catbox_mode_anonymous">Anonymous</string>
+    <string name="catbox_mode_authorized">Authorized</string>
+    <string name="error_user_hash_required">Authorized uploads need a user hash. Add it in Settings, or switch to Anonymous.</string>
+
+    <string name="description_catbox">Drop your files into the Catbox cloud\nUploads up to 200 MB are allowed</string>
+    <string name="description_litterbox">Use Litterbox for temporary uploads\nUploads up to 1 GB are allowed</string>
+
+    <string name="upload_item_size">(%1$s)</string>
+    <string name="upload_item_actions_show">Show actions</string>
+    <string name="upload_item_actions_hide">Hide actions</string>
+    <string name="upload_status_waiting">Waiting</string>
+    <string name="upload_status_done">Done</string>
+    <string name="upload_overall_progress">Overall progress (%1$d%%)</string>
+    <string name="upload_completed">Completed</string>
+    <string name="upload_completed_with_failures">Completed (%1$d failed)</string>
+    <string name="upload_summary_files">Files: %1$d/%2$d</string>
+    <string name="upload_summary_size">Size: %1$s/%2$s</string>
+    <string name="upload_summary_speed">Speed: %1$s/s</string>
 </resources>

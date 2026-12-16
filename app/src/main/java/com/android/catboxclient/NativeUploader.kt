@@ -3,11 +3,16 @@ package com.android.catboxclient
 import android.content.ContentResolver
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.util.Log
 import android.webkit.MimeTypeMap
 import androidx.annotation.StringRes
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.HttpURLConnection.HTTP_BAD_GATEWAY
+import java.net.HttpURLConnection.HTTP_GATEWAY_TIMEOUT
+import java.net.HttpURLConnection.HTTP_UNAVAILABLE
 import java.net.URL
 import java.util.UUID
 
@@ -16,6 +21,11 @@ import java.util.UUID
 enum class ServiceType(val endpoint: String) {
     CATBOX("https://catbox.moe/user/api.php"),
     LITTERBOX("https://litterbox.catbox.moe/resources/internals/api.php")
+}
+
+enum class CatboxAccountMode(@StringRes val labelRes: Int) {
+    ANONYMOUS(R.string.catbox_mode_anonymous),
+    AUTHORIZED(R.string.catbox_mode_authorized)
 }
 
 enum class LitterboxTime(val value: String, @StringRes val labelRes: Int) {
@@ -47,7 +57,12 @@ object NativeUploader {
 
     private const val CRLF = "\r\n"
     private const val BUFFER_SIZE = 64 * 1024
+    private const val CONNECT_TIMEOUT_MILLIS = 15_000
+    private const val READ_TIMEOUT_MILLIS = 120_000 // 上傳完成後等伺服器處理的時間
+    private const val PROGRESS_INTERVAL_MILLIS = 100L
+    private const val MAX_ERROR_BODY_LENGTH = 200
     private const val USER_AGENT = "CatboxUploader/1.0 (Android)"
+    private const val TAG = "NativeUploader"
 
     private data class FileMeta(val name: String, val size: Long, val mimeType: String)
 
@@ -56,17 +71,19 @@ object NativeUploader {
         uri: Uri,
         serviceType: ServiceType,
         time: LitterboxTime,
+        accountMode: CatboxAccountMode,
         userHash: String?,
         onProgress: (Float) -> Unit
     ): String {
         val meta = readMeta(contentResolver, uri)
-
-        // reqtype → userhash/time → 檔案
         val fields = buildList {
             add(ApiField.REQTYPE to ReqType.FILE_UPLOAD)
             when (serviceType) {
                 ServiceType.CATBOX ->
-                    if (!userHash.isNullOrBlank()) add(ApiField.USERHASH to userHash.trim())
+                    if (accountMode == CatboxAccountMode.AUTHORIZED) {
+                        if (userHash.isNullOrBlank()) throw UploadException(R.string.error_user_hash_required)
+                        add(ApiField.USERHASH to userHash.trim())
+                    }
 
                 ServiceType.LITTERBOX -> add(ApiField.TIME to time.value)
             }
@@ -91,8 +108,8 @@ object NativeUploader {
             doInput = true
             doOutput = true
             useCaches = false
-            connectTimeout = 15_000
-            readTimeout = 120_000
+            connectTimeout = CONNECT_TIMEOUT_MILLIS
+            readTimeout = READ_TIMEOUT_MILLIS
             setRequestProperty("User-Agent", USER_AGENT)
             setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
             if (meta.size >= 0) {
@@ -120,7 +137,7 @@ object NativeUploader {
                         sent += read
 
                         val now = System.currentTimeMillis()
-                        if (meta.size > 0 && now - lastUpdate > 100) {
+                        if (meta.size > 0 && now - lastUpdate > PROGRESS_INTERVAL_MILLIS) {
                             onProgress((sent.toFloat() / meta.size).coerceAtMost(1f))
                             lastUpdate = now
                         }
@@ -136,26 +153,32 @@ object NativeUploader {
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
             val body = stream?.bufferedReader()?.use { it.readText() }?.trim().orEmpty()
 
-            if (code == 200) {
+            if (code == HttpURLConnection.HTTP_OK) {
                 if (body.startsWith("https://") && !body.contains('\n') && !body.contains(' ')) {
                     return body
                 }
                 throw if (body.isEmpty()) {
                     UploadException(R.string.error_empty_response)
                 } else {
-                    UploadException(R.string.error_server_response, listOf(body.take(200)))
+                    UploadException(
+                        R.string.error_server_response,
+                        listOf(body.take(MAX_ERROR_BODY_LENGTH))
+                    )
                 }
             }
 
             throw when {
-                code == 502 || code == 503 || code == 504 ->
+                code == HTTP_BAD_GATEWAY || code == HTTP_UNAVAILABLE || code == HTTP_GATEWAY_TIMEOUT ->
                     UploadException(R.string.error_server_busy, listOf(code))
 
                 body.isEmpty() || body.startsWith("<") ->
                     UploadException(R.string.error_http, listOf(code))
 
                 else ->
-                    UploadException(R.string.error_http_detail, listOf(code, body.take(200)))
+                    UploadException(
+                        R.string.error_http_detail,
+                        listOf(code, body.take(MAX_ERROR_BODY_LENGTH))
+                    )
             }
         } finally {
             connection.disconnect()
@@ -163,6 +186,8 @@ object NativeUploader {
     }
 
     fun queryFileSize(cr: ContentResolver, uri: Uri): Long = readMeta(cr, uri).size
+
+    fun queryFileName(cr: ContentResolver, uri: Uri): String = readMeta(cr, uri).name
 
     /** 取得原始檔名與大小 */
     private fun readMeta(cr: ContentResolver, uri: Uri): FileMeta {
@@ -181,9 +206,12 @@ object NativeUploader {
             }
 
         if (size < 0) {
-            size = runCatching {
+            size = try {
                 cr.openFileDescriptor(uri, "r")?.use { it.statSize } ?: -1L
-            }.getOrDefault(-1L)
+            } catch (e: IOException) {
+                Log.w(TAG, "Could not read file size, falling back to chunked upload", e)
+                -1L
+            }
         }
 
         if (name.isNullOrBlank()) {

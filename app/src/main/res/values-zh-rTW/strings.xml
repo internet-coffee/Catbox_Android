@@ -5,7 +5,7 @@
     <string name="title_catbox_uploader">Catbox 上傳器</string>
     <string name="service_catbox">Catbox</string>
     <string name="service_litterbox">Litterbox</string>
-    <string name="btn_send">上傳</string>
+    <string name="btn_upload">上傳</string>
 
     <string name="state_uploading">正在上傳檔案…</string>
     <string name="state_success">檔案上傳成功</string>
@@ -29,7 +29,6 @@
     <string name="action_open">開啟</string>
     <string name="action_done">完成</string>
     <string name="toast_copied">已複製</string>
-    <string name="btn_try_again">重試</string>
 
     <string name="action_cancel">取消</string>
     <string name="notification_channel_progress">上傳進度</string>
@@ -37,15 +36,16 @@
     <string name="notification_uploading_percent">正在上傳 · %1$d%%</string>
     <string name="notification_processing">處理中…</string>
 
-    <string name="dialog_qr_title">掃描 QR Code</string>
+    <string name="dialog_qr_title">QR Code</string>
     <string name="content_description_qr">QR Code</string>
 
     <string name="settings_title">設定</string>
     <string name="settings_section_account">帳戶設定</string>
     <string name="settings_user_hash_label">User Hash (選填)</string>
-    <string name="settings_user_hash_hint">輸入您的 User Hash 以將文件上傳至您的 Catbox 帳戶。留空則進行匿名上傳。</string>
+    <string name="settings_user_hash_hint">輸入您的 User Hash 以將文件上傳至您的 Catbox 帳戶。</string>
     <string name="content_description_back">返回</string>
-    <string name="content_description_toggle_visibility">切換密碼顯示狀態</string>
+    <string name="content_description_show_user_hash">顯示 user hash</string>
+    <string name="content_description_hide_user_hash">隱藏 user hash</string>
 
     <string name="notification_channel_name">上傳</string>
     <string name="notification_progress">%1$d%%</string>
@@ -53,4 +53,34 @@
     <string name="action_close">關閉</string>
     <string name="error_open_link">無法開啟連結</string>
     <string name="upload_progress_percent">%1$d%%</string>
+
+    <string name="label_history">歷史紀錄</string>
+    <string name="history_title">歷史紀錄</string>
+    <string name="history_empty">歷史紀錄為空</string>
+    <string name="history_more_options">更多選項</string>
+    <string name="action_delete">刪除</string>
+    <string name="action_share">分享</string>
+
+    <string name="history_clear_all">全部清除</string>
+    <string name="history_clear_all_title">清除所有歷史紀錄？</string>
+    <string name="history_clear_all_message">這會移除此裝置上的所有上傳紀錄，已上傳的檔案不會被刪除。</string>
+
+    <string name="catbox_mode_anonymous">匿名</string>
+    <string name="catbox_mode_authorized">已授權</string>
+    <string name="error_user_hash_required">已授權的上傳需要 user hash。請到設定裡新增，或改用匿名。</string>
+
+    <string name="description_catbox">把檔案丟入 Catbox 雲端\n上傳大小上限為 200 MB</string>
+    <string name="description_litterbox">使用 Litterbox 進行暫時性上傳\n上傳大小上限為 1 GB</string>
+
+    <string name="upload_item_size">(%1$s)</string>
+    <string name="upload_item_actions_show">顯示動作</string>
+    <string name="upload_item_actions_hide">隱藏動作</string>
+    <string name="upload_status_waiting">等待中</string>
+    <string name="upload_status_done">完成</string>
+    <string name="upload_overall_progress">整體進度 (%1$d%%)</string>
+    <string name="upload_completed">已完成</string>
+    <string name="upload_completed_with_failures">已完成 (%1$d 個失敗)</string>
+    <string name="upload_summary_files">檔案: %1$d/%2$d</string>
+    <string name="upload_summary_size">大小: %1$s/%2$s</string>
+    <string name="upload_summary_speed">速度: %1$s/s</string>
 </resources>

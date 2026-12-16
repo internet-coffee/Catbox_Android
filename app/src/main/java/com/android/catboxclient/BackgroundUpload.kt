@@ -9,7 +9,6 @@ import android.app.job.JobScheduler
 import android.app.job.JobService
 import android.content.BroadcastReceiver
 import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -19,8 +18,9 @@ import android.net.NetworkRequest
 import android.net.Uri
 import android.os.Build
 import android.os.PersistableBundle
-import android.widget.Toast
+import android.os.SystemClock
 import androidx.annotation.RequiresApi
+import androidx.annotation.StringRes
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -34,6 +34,9 @@ import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import com.android.catboxclient.common.FileType
+import com.android.catboxclient.history.HistoryEntry
+import com.android.catboxclient.history.HistoryRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -43,29 +46,27 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
-/*
- * 背景上傳（依 Android 官方「Data transfer background task options」建議）
- *
- *  - 使用者主動觸發、需要顯示進度、被系統中斷會影響體驗
- *      → Android 14+（API 34）：User-Initiated Data Transfer (UIDT) job
- *      → Android 13 以下：WorkManager（expedited + foreground service，dataSync）
- *  - 兩條路徑共用 UploadRunner，狀態透過 UploadStateHolder 同步給 UI。
- */
+
+private const val MILLIS_PER_SECOND = 1_000L
+private const val PERCENT_MAX = 100
+private const val ESTIMATED_RESPONSE_BYTES = 1024L // 預估的伺服器回應大小
 
 // ───────── 資料與狀態 ─────────
 
 data class UploadRequest(
-    val uri: Uri,
+    val uris: List<Uri>,
     val service: ServiceType,
-    val time: LitterboxTime
+    val time: LitterboxTime,
+    val accountMode: CatboxAccountMode
 )
 
-/** 同一個行程內，Service / Worker 與 ViewModel 共用的上傳狀態。 */
 object UploadStateHolder {
     private val _state = MutableStateFlow<UploadState>(UploadState.Idle)
     val state: StateFlow<UploadState> = _state.asStateFlow()
@@ -82,7 +83,9 @@ object UploadStateHolder {
 object UploadNotifications {
     private const val CHANNEL_ID = "uploads"
     const val PROGRESS_ID = 2001
-    private const val RESULT_ID = 2002
+    private const val ERROR_ID = 2002
+    private val nextSuccessId =
+        AtomicInteger((System.currentTimeMillis() / MILLIS_PER_SECOND).toInt())
 
     private fun ensureChannel(context: Context) {
         val channel = NotificationChannelCompat.Builder(
@@ -98,7 +101,7 @@ object UploadNotifications {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
     )
 
-    /** 進度通知，含「取消」按鈕（官方建議：提供在通知上優雅停止的方式）。 */
+    /** 進度通知 */
     fun progress(context: Context, percent: Int): Notification {
         ensureChannel(context)
         val cancel = PendingIntent.getBroadcast(
@@ -122,13 +125,15 @@ object UploadNotifications {
     fun notifyResult(
         context: Context,
         title: String,
-        text: String,
+        text: String?,
         success: Boolean,
-        copyUrl: String? = null
+        copyUrl: String? = null,
+        subText: String? = null
     ) {
         ensureChannel(context)
         val nm = NotificationManagerCompat.from(context)
         if (!nm.areNotificationsEnabled()) return
+        val notificationId = if (success) nextSuccessId.getAndIncrement() else ERROR_ID
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(
                 if (success) android.R.drawable.stat_sys_upload_done
@@ -136,34 +141,31 @@ object UploadNotifications {
             )
             .setContentTitle(title)
             .setContentText(text)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setSubText(subText)
             .setAutoCancel(true)
             .setContentIntent(openAppIntent(context))
 
-        // 上傳成功時提供「複製連結」按鈕
+        if (text != null) {
+            builder.setStyle(NotificationCompat.BigTextStyle().bigText(text))
+        }
+
         if (copyUrl != null) {
             val copy = PendingIntent.getBroadcast(
-                context, 1,
+                context, notificationId,
                 Intent(context, UploadCopyReceiver::class.java)
                     .putExtra(UploadCopyReceiver.EXTRA_URL, copyUrl),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             )
             builder.addAction(0, context.getString(R.string.action_copy), copy)
         }
-        nm.notify(RESULT_ID, builder.build())
+        nm.notify(notificationId, builder.build())
     }
 }
 
-/** 通知上的「複製連結」：把網址寫入剪貼簿。 */
 class UploadCopyReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val url = intent.getStringExtra(EXTRA_URL) ?: return
-        val clipboard = context.getSystemService(ClipboardManager::class.java)
-        clipboard.setPrimaryClip(ClipData.newPlainText("URL", url))
-        // Android 13+ 系統會自行顯示已複製的提示，舊版才需要自己顯示
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            Toast.makeText(context, R.string.toast_copied, Toast.LENGTH_SHORT).show()
-        }
+        context.copyToClipboard(url)
     }
 
     companion object {
@@ -180,55 +182,114 @@ class UploadCancelReceiver : BroadcastReceiver() {
 // ───────── 共用的上傳流程 ─────────
 
 object UploadRunner {
-
-    /** @return 是否上傳成功。取消時會丟出 CancellationException（不改動狀態）。 */
     suspend fun run(
         context: Context,
         request: UploadRequest,
         onPercent: (Int) -> Unit = {}
     ): Boolean {
         val app = context.applicationContext
-        UploadStateHolder.set(UploadState.Loading(0f))
-        var lastPercent = -1
+        val userHash = PreferenceRepository(app).getUserHash()
 
-        return try {
-            val url = withContext(Dispatchers.IO) {
-                NativeUploader.upload(
-                    contentResolver = app.contentResolver,
-                    uri = request.uri,
-                    serviceType = request.service,
-                    time = request.time,
-                    userHash = PreferenceRepository(app).getUserHash(),
-                    onProgress = { progress ->
-                        UploadStateHolder.set(UploadState.Loading(progress))
-                        val percent = (progress * 100).toInt()
-                        if (percent != lastPercent) { // 避免過度更新通知
-                            lastPercent = percent
-                            onPercent(percent)
-                        }
-                    }
+        val items = withContext(Dispatchers.IO) {
+            request.uris.mapIndexed { index, uri ->
+                val name = NativeUploader.queryFileName(app.contentResolver, uri)
+                UploadItem(
+                    id = index,
+                    fileName = name,
+                    fileType = FileType.fromFileName(name),
+                    sizeBytes = NativeUploader.queryFileSize(app.contentResolver, uri),
+                    status = ItemStatus.Waiting
                 )
             }
-            val qr = withContext(Dispatchers.Default) { QrCodeGenerator.generate(url, size = 300) }
-
-            UploadStateHolder.set(UploadState.Success(url, qr))
-            UploadNotifications.notifyResult(
-                app, app.getString(R.string.state_success), url, success = true, copyUrl = url
-            )
-            true
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: UploadException) {
-            fail(app, e.messageRes, e.args)
-        } catch (e: IOException) {
-            fail(app, R.string.error_network, listOf(e.message.orEmpty()))
-        } catch (_: Exception) {
-            fail(app, R.string.error_unknown)
         }
+        val tracker = SessionTracker(items, SystemClock.elapsedRealtime())
+        var lastPercent = -1
+        var allSucceeded = true
+
+        for ((index, uri) in request.uris.withIndex()) {
+            val fileName = items[index].fileName
+            tracker.update(index, ItemStatus.Uploading(0f))
+            try {
+                val url = withContext(Dispatchers.IO) {
+                    val uploadScope = this
+                    NativeUploader.upload(
+                        contentResolver = app.contentResolver,
+                        uri = uri,
+                        serviceType = request.service,
+                        time = request.time,
+                        accountMode = request.accountMode,
+                        userHash = userHash,
+                        onProgress = { progress ->
+                            if (uploadScope.isActive) {
+                                tracker.update(index, ItemStatus.Uploading(progress))
+                                val percent = (tracker.overallProgress * PERCENT_MAX).toInt()
+                                if (percent != lastPercent) { // 避免過度更新通知
+                                    lastPercent = percent
+                                    onPercent(percent)
+                                }
+                            }
+                        }
+                    )
+                }
+                HistoryRepository.getInstance(app).add(
+                    HistoryEntry.create(fileName = fileName, url = url, service = request.service)
+                )
+                tracker.update(index, ItemStatus.Done(url))
+                UploadNotifications.notifyResult(
+                    app,
+                    title = app.getString(R.string.state_success),
+                    text = fileName,
+                    success = true,
+                    copyUrl = url,
+                    subText = null
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: UploadException) {
+                allSucceeded = false
+                failItem(app, tracker, index, fileName, e.messageRes, e.args)
+            } catch (e: IOException) {
+                allSucceeded = false
+                failItem(
+                    app,
+                    tracker,
+                    index,
+                    fileName,
+                    R.string.error_network,
+                    listOf(e.message.orEmpty())
+                )
+            } catch (_: Exception) {
+                allSucceeded = false
+                failItem(app, tracker, index, fileName, R.string.error_unknown)
+            }
+        }
+        return allSucceeded
+    }
+
+    private fun failItem(
+        app: Context,
+        tracker: SessionTracker,
+        index: Int,
+        fileName: String,
+        @StringRes resId: Int,
+        args: List<Any> = emptyList()
+    ) {
+        tracker.update(index, ItemStatus.Failed(resId, args))
+        UploadNotifications.notifyResult(
+            app,
+            title = app.getString(resId, *args.toTypedArray()),
+            text = fileName,
+            success = false,
+            subText = null
+        )
+    }
+
+    fun rejectInvalidRequest(context: Context) {
+        fail(context.applicationContext, R.string.error_unknown)
     }
 
     private fun fail(app: Context, resId: Int, args: List<Any> = emptyList()): Boolean {
-        UploadStateHolder.set(UploadState.Error(resId, args))
+        UploadStateHolder.reset()
         UploadNotifications.notifyResult(
             app,
             app.getString(R.string.state_failed),
@@ -239,17 +300,17 @@ object UploadRunner {
     }
 }
 
-// ───────── 排程（依 API 等級選擇實作） ─────────
+// ───────── 排程（依 API 等級選擇） ─────────
 
 object UploadScheduler {
     private const val JOB_ID = 1001
     private const val WORK_NAME = "catbox_upload"
 
-    const val KEY_URI = "uri"
+    const val KEY_URIS = "uris"
     const val KEY_SERVICE = "service"
     const val KEY_TIME = "time"
+    const val KEY_ACCOUNT_MODE = "account_mode"
 
-    /** 必須在 App 可見時呼叫（UIDT 的限制），例如檔案選擇器回傳後。 */
     fun enqueue(context: Context, request: UploadRequest): Boolean {
         val app = context.applicationContext
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -271,11 +332,16 @@ object UploadScheduler {
 
     @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
     private fun scheduleUserInitiatedJob(app: Context, request: UploadRequest): Boolean {
-        val size = NativeUploader.queryFileSize(app.contentResolver, request.uri)
+        val sizes = request.uris.map { NativeUploader.queryFileSize(app.contentResolver, it) }
+        val totalSize = if (sizes.any { it < 0 }) -1L else sizes.sum()
+        val clipData = ClipData.newRawUri(null, request.uris.first()).apply {
+            request.uris.drop(1).forEach { addItem(ClipData.Item(it)) }
+        }
 
         val extras = PersistableBundle().apply {
             putString(KEY_SERVICE, request.service.name)
             putString(KEY_TIME, request.time.name)
+            putString(KEY_ACCOUNT_MODE, request.accountMode.name)
         }
         val network = NetworkRequest.Builder()
             .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
@@ -285,15 +351,11 @@ object UploadScheduler {
             .setUserInitiated(true)
             .setRequiredNetwork(network)
             .setExtras(extras)
-            // 透過 ClipData 把檔案 Uri 的讀取權限交給 Job，系統重試時仍然有效
-            .setClipData(
-                ClipData.newRawUri(null, request.uri),
-                Intent.FLAG_GRANT_READ_URI_PERMISSION
-            )
-            // 預估流量（下載, 上傳），讓系統判斷該給多少執行時間
+            .setClipData(clipData, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            // 預估流量
             .setEstimatedNetworkBytes(
-                1024L,
-                if (size >= 0) size else JobInfo.NETWORK_BYTES_UNKNOWN.toLong()
+                ESTIMATED_RESPONSE_BYTES,
+                if (totalSize >= 0) totalSize else JobInfo.NETWORK_BYTES_UNKNOWN.toLong()
             )
             .build()
 
@@ -302,21 +364,26 @@ object UploadScheduler {
     }
 
     private fun scheduleWorker(app: Context, request: UploadRequest): Boolean {
-        val work = OneTimeWorkRequestBuilder<UploadWorker>()
-            .setInputData(
-                workDataOf(
-                    KEY_URI to request.uri.toString(),
-                    KEY_SERVICE to request.service.name,
-                    KEY_TIME to request.time.name
+        try {
+            val work = OneTimeWorkRequestBuilder<UploadWorker>()
+                .setInputData(
+                    workDataOf(
+                        KEY_URIS to request.uris.map { it.toString() }.toTypedArray(),
+                        KEY_SERVICE to request.service.name,
+                        KEY_TIME to request.time.name,
+                        KEY_ACCOUNT_MODE to request.accountMode.name
+                    )
                 )
-            )
-            .setConstraints(
-                Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
-            )
-            .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
-            .build()
-        WorkManager.getInstance(app)
-            .enqueueUniqueWork(WORK_NAME, ExistingWorkPolicy.REPLACE, work)
+                .setConstraints(
+                    Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+                )
+                .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+                .build()
+            WorkManager.getInstance(app)
+                .enqueueUniqueWork(WORK_NAME, ExistingWorkPolicy.REPLACE, work)
+        } catch (_: IllegalStateException) {
+            return false
+        }
         return true
     }
 }
@@ -329,22 +396,34 @@ class UploadJobService : JobService() {
     private val running = ConcurrentHashMap<Int, Job>()
 
     override fun onStartJob(params: JobParameters): Boolean {
-        val uri = params.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri ?: return false
+        val uris = params.clipData
+            ?.let { clip -> (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri } }
+            .orEmpty()
+            .ifEmpty {
+                UploadRunner.rejectInvalidRequest(applicationContext)
+                return false
+            }
         val service = params.extras.getString(UploadScheduler.KEY_SERVICE)
-            ?.let { ServiceType.valueOf(it) } ?: return false
+            ?.let { ServiceType.valueOf(it) } ?: run {
+            UploadRunner.rejectInvalidRequest(applicationContext)
+            return false
+        }
         val time = params.extras.getString(UploadScheduler.KEY_TIME)
             ?.let { LitterboxTime.valueOf(it) } ?: LitterboxTime.HOUR_1
+        val accountMode = params.extras.getString(UploadScheduler.KEY_ACCOUNT_MODE)
+            ?.let { CatboxAccountMode.valueOf(it) } ?: CatboxAccountMode.ANONYMOUS
 
-        // 讓使用者知道工作正在執行（工作管理員 + 狀態列）
         setNotification(
             params, UploadNotifications.PROGRESS_ID,
             UploadNotifications.progress(this, 0),
             JOB_END_NOTIFICATION_POLICY_REMOVE
         )
 
-        // 在背景執行，避免卡住主執行緒造成 ANR
         running[params.jobId] = scope.launch {
-            UploadRunner.run(applicationContext, UploadRequest(uri, service, time)) { percent ->
+            UploadRunner.run(
+                applicationContext,
+                UploadRequest(uris, service, time, accountMode)
+            ) { percent ->
                 setNotification(
                     params, UploadNotifications.PROGRESS_ID,
                     UploadNotifications.progress(applicationContext, percent),
@@ -352,14 +431,13 @@ class UploadJobService : JobService() {
                 )
             }
             running.remove(params.jobId)
-            jobFinished(params, false) // 不論成功或失敗都立即結束，避免佔用資源
+            jobFinished(params, false)
         }
         return true
     }
 
     override fun onStopJob(params: JobParameters): Boolean {
         running.remove(params.jobId)?.cancel()
-        // 使用者在通知上按取消 → 不重試；系統中斷（限制條件不符、過熱等）→ 交給系統重新排程
         return params.stopReason != JobParameters.STOP_REASON_CANCELLED_BY_APP
     }
 
@@ -369,28 +447,40 @@ class UploadJobService : JobService() {
     }
 }
 
-// ───────── Android 13 以下：WorkManager + 前景服務 ─────────
+// ───────── Android 13 以下：WorkManager + Foreground Service ─────────
 
 class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
     override suspend fun getForegroundInfo(): ForegroundInfo = foregroundInfo(0)
 
     override suspend fun doWork(): Result {
-        val uri = inputData.getString(UploadScheduler.KEY_URI)?.let(Uri::parse)
-            ?: return Result.failure()
+        val uris = inputData.getStringArray(UploadScheduler.KEY_URIS)
+            ?.map(Uri::parse)
+            .orEmpty()
+            .ifEmpty {
+                UploadRunner.rejectInvalidRequest(applicationContext)
+                return Result.failure()
+            }
         val service = inputData.getString(UploadScheduler.KEY_SERVICE)
-            ?.let { ServiceType.valueOf(it) } ?: return Result.failure()
+            ?.let { ServiceType.valueOf(it) } ?: run {
+            UploadRunner.rejectInvalidRequest(applicationContext)
+            return Result.failure()
+        }
         val time = inputData.getString(UploadScheduler.KEY_TIME)
             ?.let { LitterboxTime.valueOf(it) } ?: LitterboxTime.HOUR_1
+        val accountMode = inputData.getString(UploadScheduler.KEY_ACCOUNT_MODE)
+            ?.let { CatboxAccountMode.valueOf(it) } ?: CatboxAccountMode.ANONYMOUS
 
         try {
             setForeground(foregroundInfo(0))
         } catch (_: IllegalStateException) {
-            // 無法升級為前景服務時仍繼續執行（可能被系統提早中斷）
         }
 
         val ok =
-            UploadRunner.run(applicationContext, UploadRequest(uri, service, time)) { percent ->
+            UploadRunner.run(
+                applicationContext,
+                UploadRequest(uris, service, time, accountMode)
+            ) { percent ->
                 setForegroundAsync(foregroundInfo(percent))
             }
         return if (ok) Result.success() else Result.failure()
@@ -406,5 +496,39 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         } else {
             ForegroundInfo(UploadNotifications.PROGRESS_ID, notification)
         }
+    }
+}
+
+private class SessionTracker(items: List<UploadItem>, private val startedAt: Long) {
+    private var session = UploadSession(items)
+
+    init {
+        UploadStateHolder.set(UploadState.Active(session))
+    }
+
+    val overallProgress: Float
+        @Synchronized get() = session.overallProgress
+
+    @Synchronized
+    fun update(index: Int, status: ItemStatus) {
+        val previous = session.items[index].status
+        val resolved = if (status is ItemStatus.Failed && previous is ItemStatus.Uploading) {
+            status.copy(progress = previous.progress)
+        } else {
+            status
+        }
+        val updatedItems = session.items.toMutableList().also {
+            it[index] = it[index].copy(status = resolved)
+        }
+        val withStatus = session.copy(items = updatedItems)
+        val elapsed = SystemClock.elapsedRealtime() - startedAt
+        session = withStatus.copy(
+            bytesPerSecond = if (elapsed > 0) {
+                withStatus.uploadedBytes * MILLIS_PER_SECOND / elapsed
+            } else {
+                0L
+            }
+        )
+        UploadStateHolder.set(UploadState.Active(session))
     }
 }

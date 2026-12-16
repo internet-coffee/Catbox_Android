@@ -1,9 +1,6 @@
 package com.android.catboxclient
 
-import android.os.Bundle
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,7 +18,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -35,34 +31,41 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.android.catboxclient.ui.theme.CatboxTheme
+import com.android.catboxclient.ui.theme.Spacing
 
-class SettingsActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
-        val repository = PreferenceRepository(this)
+@Composable
+fun SettingsScreen(
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: SettingsViewModel = viewModel()
+) {
+    // 輸入中的文字由 UI 持有 變更時同步寫入儲存層。
+    var userHash by remember { mutableStateOf(viewModel.getUserHash()) }
 
-        setContent {
-            CatboxTheme {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background
-                ) {
-                    SettingsScreen(repository, onBack = { finish() })
-                }
-            }
-        }
-    }
+    SettingsContent(
+        userHash = userHash,
+        onUserHashChange = {
+            userHash = it
+            viewModel.onUserHashChange(it)
+        },
+        onBack = onBack,
+        modifier = modifier
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(repository: PreferenceRepository, onBack: () -> Unit) {
-    var userHash by remember { mutableStateOf(repository.getUserHash()) }
-
+private fun SettingsContent(
+    userHash: String,
+    onUserHashChange: (String) -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     Scaffold(
+        modifier = modifier,
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.settings_title)) },
@@ -81,7 +84,7 @@ fun SettingsScreen(repository: PreferenceRepository, onBack: () -> Unit) {
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .padding(16.dp)
+                .padding(Spacing.medium)
         ) {
             Text(
                 text = stringResource(R.string.settings_section_account),
@@ -89,16 +92,13 @@ fun SettingsScreen(repository: PreferenceRepository, onBack: () -> Unit) {
                 color = MaterialTheme.colorScheme.primary
             )
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(Modifier.height(Spacing.medium))
 
             var passwordVisible by rememberSaveable { mutableStateOf(false) }
 
             OutlinedTextField(
                 value = userHash,
-                onValueChange = {
-                    userHash = it
-                    repository.saveUserHash(it)
-                },
+                onValueChange = onUserHashChange,
                 label = { Text(stringResource(R.string.settings_user_hash_label)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(
@@ -112,7 +112,13 @@ fun SettingsScreen(repository: PreferenceRepository, onBack: () -> Unit) {
                     IconButton(onClick = { passwordVisible = !passwordVisible }) {
                         Icon(
                             imageVector = image,
-                            contentDescription = stringResource(R.string.content_description_toggle_visibility)
+                            contentDescription = stringResource(
+                                if (passwordVisible) {
+                                    R.string.content_description_hide_user_hash
+                                } else {
+                                    R.string.content_description_show_user_hash
+                                }
+                            )
                         )
                     }
                 },
@@ -122,5 +128,15 @@ fun SettingsScreen(repository: PreferenceRepository, onBack: () -> Unit) {
                 }
             )
         }
+    }
+}
+
+@Preview(name = "Light", showBackground = true)
+@Preview(name = "Dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "Large font", showBackground = true, fontScale = 1.5f)
+@Composable
+private fun SettingsContentPreview() {
+    CatboxTheme {
+        SettingsContent(userHash = "0123456789abcdef", onUserHashChange = {}, onBack = {})
     }
 }
