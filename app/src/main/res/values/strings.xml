@@ -1,7 +1,6 @@
 <resources>
     <string name="app_name">Catbox</string>
 
-    <string name="title_catbox_uploader">Catbox Uploader</string>
     <string name="btn_upload">Upload</string>
     <string name="service_catbox">Catbox</string>
     <string name="service_litterbox">Litterbox</string>
@@ -68,7 +67,7 @@
 
     <string name="catbox_mode_anonymous">Anonymous</string>
     <string name="catbox_mode_authorized">Authorized</string>
-    <string name="error_user_hash_required">Authorized uploads need a user hash. Add it in Settings, or switch to Anonymous.</string>
+    <string name="error_user_hash_required">Authorized uploads need a user hash.</string>
 
     <string name="description_catbox">Drop your files into the Catbox cloud\nUploads up to 200 MB are allowed</string>
     <string name="description_litterbox">Use Litterbox for temporary uploads\nUploads up to 1 GB are allowed</string>
@@ -78,10 +77,18 @@
     <string name="upload_item_actions_hide">Hide actions</string>
     <string name="upload_status_waiting">Waiting</string>
     <string name="upload_status_done">Done</string>
-    <string name="upload_overall_progress">Overall progress (%1$d%%)</string>
+    <string name="upload_overall_progress">Total progress (%1$d%%)</string>
     <string name="upload_completed">Completed</string>
     <string name="upload_completed_with_failures">Completed (%1$d failed)</string>
     <string name="upload_summary_files">Files: %1$d/%2$d</string>
     <string name="upload_summary_size">Size: %1$s/%2$s</string>
     <string name="upload_summary_speed">Speed: %1$s/s</string>
+
+    <string name="settings_check_update">Check for updates</string>
+    <string name="update_checking">Checking for update…</string>
+    <string name="update_available">An update is available</string>
+    <string name="update_up_to_date">You are running the latest version</string>
+    <string name="update_check_failed">Couldn\'t check for updates</string>
+    <string name="update_tap_to_download">Tap to download</string>
+    <string name="notification_channel_updates">App updates</string>
 </resources>

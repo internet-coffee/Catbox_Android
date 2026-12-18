@@ -2,12 +2,11 @@
     <string name="app_name">Catbox</string>
 
     <string name="label_settings">設定</string>
-    <string name="title_catbox_uploader">Catbox 上傳器</string>
     <string name="service_catbox">Catbox</string>
     <string name="service_litterbox">Litterbox</string>
     <string name="btn_upload">上傳</string>
 
-    <string name="state_uploading">正在上傳檔案…</string>
+    <string name="state_uploading">正在上傳檔案</string>
     <string name="state_success">檔案上傳成功</string>
     <string name="state_failed">上傳失敗</string>
     <string name="error_unknown">發生未知錯誤</string>
@@ -83,4 +82,12 @@
     <string name="upload_summary_files">檔案: %1$d/%2$d</string>
     <string name="upload_summary_size">大小: %1$s/%2$s</string>
     <string name="upload_summary_speed">速度: %1$s/s</string>
+
+    <string name="settings_check_update">檢查更新</string>
+    <string name="update_checking">正在檢查更新…</string>
+    <string name="update_available">有可用的更新</string>
+    <string name="update_up_to_date">你使用的已是最新版本</string>
+    <string name="update_check_failed">無法檢查更新</string>
+    <string name="update_tap_to_download">點擊以下載</string>
+    <string name="notification_channel_updates">應用程式更新</string>
 </resources>

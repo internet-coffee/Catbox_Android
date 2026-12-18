@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
@@ -44,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -135,19 +135,13 @@ fun CatboxScreen(
             when (val currentState = state) {
                 is UploadState.Idle -> {
                     Icon(
-                        imageVector = Icons.Default.CloudUpload,
+                        painter = painterResource(id = R.drawable.outlined_package),
                         contentDescription = null,
                         Modifier.size(Sizes.heroIcon),
                         tint = MaterialTheme.colorScheme.primary
                     )
-                    Spacer(Modifier.height(Spacing.medium))
-                    Text(
-                        stringResource(R.string.title_catbox_uploader),
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Companion.Bold
-                    )
 
-                    Spacer(Modifier.height(Spacing.medium))
+                    Spacer(Modifier.height(Spacing.extraLarge))
 
                     val descriptionRes = when (options.service) {
                         ServiceType.CATBOX -> R.string.description_catbox
@@ -161,7 +155,7 @@ fun CatboxScreen(
                         minLines = 2
                     )
 
-                    Spacer(Modifier.height(Spacing.extraLarge))
+                    Spacer(Modifier.height(Spacing.medium))
 
                     SingleChoiceSegmentedButtonRow(modifier = Modifier.Companion.fillMaxWidth()) {
                         SegmentedButton(
