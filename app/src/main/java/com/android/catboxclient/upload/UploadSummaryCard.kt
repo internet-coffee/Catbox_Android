@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -34,6 +35,7 @@ fun UploadSummaryCard(
     session: UploadSession,
     onCancel: () -> Unit,
     onDone: () -> Unit,
+    onCopyAll: (text: String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -96,6 +98,16 @@ fun UploadSummaryCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End
             ) {
+                if (finished && session.completedUrls.size > 1) {
+                    TextButton(onClick = { onCopyAll(session.completedUrls.joinToString("\n")) }) {
+                        Icon(
+                            imageVector = Icons.Default.ContentCopy,
+                            contentDescription = null
+                        )
+                        Spacer(modifier = Modifier.width(Spacing.small))
+                        Text(stringResource(R.string.action_copy_all))
+                    }
+                }
                 TextButton(onClick = if (finished) onDone else onCancel) {
                     Icon(
                         imageVector = if (finished) Icons.Default.CheckCircle else Icons.Default.Close,

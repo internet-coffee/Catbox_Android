@@ -24,6 +24,7 @@
     <string name="error_http_detail">上傳失敗： HTTP %1$d %2$s</string>
     <string name="error_network">網路錯誤：%1$s</string>
     <string name="action_copy">複製連結</string>
+    <string name="action_copy_all">複製全部連結</string>
     <string name="action_qr_code">QR Code</string>
     <string name="action_open">開啟</string>
     <string name="action_done">完成</string>

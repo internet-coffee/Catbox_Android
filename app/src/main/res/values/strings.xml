@@ -25,6 +25,7 @@
     <string name="error_network">Network error: %1$s</string>
 
     <string name="action_copy">Copy Link</string>
+    <string name="action_copy_all">Copy All Links</string>
     <string name="action_qr_code">QR Code</string>
     <string name="action_open">Open</string>
     <string name="action_done">Done</string>

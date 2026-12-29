@@ -82,7 +82,7 @@ fun UploadSessionContent(
         }
 
         Spacer(modifier = Modifier.height(Spacing.medium))
-        UploadSummaryCard(session = session, onCancel = onCancel, onDone = onDone)
+        UploadSummaryCard(session = session, onCancel = onCancel, onDone = onDone, onCopyAll = onCopy)
     }
 }
 

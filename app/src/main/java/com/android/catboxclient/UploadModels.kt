@@ -47,6 +47,9 @@ data class UploadSession(
     val completedCount: Int
         get() = items.count { it.status is ItemStatus.Done }
 
+    val completedUrls: List<String>
+        get() = items.mapNotNull { (it.status as? ItemStatus.Done)?.url }
+
     val failedCount: Int
         get() = items.count { it.status is ItemStatus.Failed }
 
