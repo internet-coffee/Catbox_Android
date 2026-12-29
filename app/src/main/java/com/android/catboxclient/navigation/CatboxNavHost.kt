@@ -1,6 +1,8 @@
 package com.android.catboxclient.navigation
 
+import android.net.Uri
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavBackStackEntry
@@ -24,9 +26,21 @@ data object SettingsRoute
 
 @Composable
 fun CatboxNavHost(
+    sharedUris: List<Uri>,
+    onSharedUrisConsumed: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val navController = rememberNavController()
+
+    LaunchedEffect(sharedUris) {
+        val currentRoute = navController.currentDestination?.route
+        if (sharedUris.isNotEmpty() && currentRoute != null && !currentRoute.endsWith("HomeRoute")) {
+            navController.navigate(HomeRoute) {
+                popUpTo(HomeRoute) { inclusive = false }
+                launchSingleTop = true
+            }
+        }
+    }
 
     NavHost(
         navController = navController,
@@ -35,6 +49,8 @@ fun CatboxNavHost(
     ) {
         composable<HomeRoute> {
             CatboxScreen(
+                sharedUris = sharedUris,
+                onSharedUrisConsumed = onSharedUrisConsumed,
                 onNavigateToHistory = {
                     navController.navigate(HistoryRoute) {
                         launchSingleTop = true

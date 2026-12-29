@@ -2,6 +2,7 @@ package com.android.catboxclient
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -60,6 +61,8 @@ import com.android.catboxclient.upload.UploadSessionContent
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CatboxScreen(
+    sharedUris: List<Uri>,
+    onSharedUrisConsumed: () -> Unit,
     onNavigateToHistory: () -> Unit,
     onNavigateToSettings: () -> Unit,
     modifier: Modifier = Modifier,
@@ -73,6 +76,17 @@ fun CatboxScreen(
         rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
             if (uris.isNotEmpty()) viewModel.uploadFiles(context.applicationContext, uris)
         }
+
+    LaunchedEffect(sharedUris) {
+        if (sharedUris.isNotEmpty()) {
+            if (state.isBusy) {
+                Toast.makeText(context, R.string.error_upload_in_progress, Toast.LENGTH_LONG).show()
+            } else if (viewModel.checkReadyToUpload(context.applicationContext)) {
+                viewModel.uploadFiles(context.applicationContext, sharedUris)
+            }
+            onSharedUrisConsumed()
+        }
+    }
 
 // Android 13+ 通知權限
     val notificationPermission = rememberLauncherForActivityResult(

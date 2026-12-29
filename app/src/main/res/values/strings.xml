@@ -50,6 +50,7 @@
     <string name="notification_channel_name">Uploads</string>
     <string name="notification_progress">%1$d%%</string>
     <string name="error_schedule_failed">Unable to start the upload</string>
+    <string name="error_upload_in_progress">An upload is already in progress</string>
     <string name="action_close">Close</string>
     <string name="error_open_link">Unable to open the link</string>
     <string name="upload_progress_percent">%1$d%%</string>

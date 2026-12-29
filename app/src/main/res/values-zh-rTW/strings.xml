@@ -49,6 +49,7 @@
     <string name="notification_channel_name">上傳</string>
     <string name="notification_progress">%1$d%%</string>
     <string name="error_schedule_failed">無法開始上傳</string>
+    <string name="error_upload_in_progress">目前已有上傳正在進行</string>
     <string name="action_close">關閉</string>
     <string name="error_open_link">無法開啟連結</string>
     <string name="upload_progress_percent">%1$d%%</string>

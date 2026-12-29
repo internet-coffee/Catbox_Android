@@ -5,9 +5,11 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.widget.Toast
 import androidx.browser.customtabs.CustomTabsIntent
+import androidx.core.content.IntentCompat
 import androidx.core.net.toUri
 
 private const val CLIP_LABEL = "URL"
@@ -26,6 +28,21 @@ fun Context.openInBrowser(url: String) {
         CustomTabsIntent.Builder().build().launchUrl(this, url.toUri())
     } catch (e: ActivityNotFoundException) {
         Toast.makeText(this, R.string.error_open_link, Toast.LENGTH_SHORT).show()
+    }
+}
+
+fun Intent.sharedStreamUris(): List<Uri> {
+    val uris = when (action) {
+        Intent.ACTION_SEND_MULTIPLE ->
+            IntentCompat.getParcelableArrayListExtra(this, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
+        Intent.ACTION_SEND ->
+            listOfNotNull(IntentCompat.getParcelableExtra(this, Intent.EXTRA_STREAM, Uri::class.java))
+        else -> emptyList()
+    }
+    return uris.ifEmpty {
+        clipData?.let { clip ->
+            (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
+        }.orEmpty()
     }
 }
 
